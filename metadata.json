@@ -1,0 +1,6 @@
+{
+  "name": "PRESENTA",
+  "description": "Aplikasi Pengelolaan dan Pengingat Jadwal Presentasi Kelas berbasis web untuk sekretaris kelas dan mahasiswa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
