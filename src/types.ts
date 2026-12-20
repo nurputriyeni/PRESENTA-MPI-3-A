@@ -5,6 +5,7 @@ export interface AuthUser {
   username: string;
   role: UserRole;
   mahasiswa_id: number | null;
+  password_is_default?: number;
 }
 
 export interface Mahasiswa {
@@ -13,6 +14,7 @@ export interface Mahasiswa {
   nama: string;
   kelas: string;
   has_password?: number;
+  password_is_default?: number;
 }
 
 export interface MataKuliah {
@@ -62,6 +64,14 @@ export interface NotifikasiItem {
   waktu_kirim: string;
   jenis_pengingat: string;
   status_kirim: 'Terjadwal' | 'Terkirim' | 'Dibaca' | 'Dibatalkan';
+  judul?: string;
+  pesan?: string;
+  ruang?: string;
+  anggota_ringkas?: string;
+  is_read_admin?: number;
+  is_demo?: number;
+  is_read?: boolean;
+  jumlah_penerima?: number;
   nama_mahasiswa: string;
   nim: string;
   materi: string;

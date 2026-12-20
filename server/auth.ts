@@ -4,12 +4,45 @@ import { db } from './db.ts';
 
 const TOKEN_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
+const revokedTokens = new Map<string, number>();
+
+function hashTokenForRevocation(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function pruneRevokedTokens(): void {
+  const now = Date.now();
+  for (const [key, exp] of revokedTokens.entries()) {
+    if (now > exp) {
+      revokedTokens.delete(key);
+    }
+  }
+}
+
+export function revokeAuthToken(token: string): void {
+  if (!token) return;
+  pruneRevokedTokens();
+  let exp = Date.now() + TOKEN_TTL_MS;
+  const parts = token.split('.');
+  if (parts.length === 2 && parts[0]) {
+    try {
+      const parsed = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as { exp?: number };
+      if (typeof parsed.exp === 'number' && parsed.exp > Date.now()) {
+        exp = parsed.exp;
+      }
+    } catch {
+      // keep default ttl
+    }
+  }
+  revokedTokens.set(hashTokenForRevocation(token), exp);
+}
 
 export interface AuthContext {
   user_id: number;
   username: string;
   role: 'admin' | 'mahasiswa';
   mahasiswa_id: number | null;
+  password_is_default?: number;
 }
 
 export interface AuthedRequest extends Request {
@@ -40,6 +73,15 @@ export function verifyAuthToken(token: string): AuthContext | null {
     return null;
   }
 
+  const tokenHash = hashTokenForRevocation(token);
+  const revokedExp = revokedTokens.get(tokenHash);
+  if (revokedExp !== undefined) {
+    if (Date.now() <= revokedExp) {
+      return null;
+    }
+    revokedTokens.delete(tokenHash);
+  }
+
   try {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as AuthContext & {
       exp?: number;
@@ -51,9 +93,9 @@ export function verifyAuthToken(token: string): AuthContext | null {
 
     // Re-verify active status in DB
     const userRow = db
-      .prepare('SELECT user_id, username, role, is_active FROM USERS WHERE user_id = ?')
+      .prepare('SELECT user_id, username, role, is_active, password_is_default FROM USERS WHERE user_id = ?')
       .get(parsed.user_id) as
-      | { user_id: number; username: string; role: 'admin' | 'mahasiswa'; is_active: number }
+      | { user_id: number; username: string; role: 'admin' | 'mahasiswa'; is_active: number; password_is_default?: number }
       | undefined;
 
     if (!userRow || userRow.is_active !== 1) return null;
@@ -71,13 +113,14 @@ export function verifyAuthToken(token: string): AuthContext | null {
       username: userRow.username,
       role: userRow.role,
       mahasiswa_id: mahasiswaId,
+      password_is_default: userRow.password_is_default ?? 0,
     };
   } catch {
     return null;
   }
 }
 
-function parseCookieToken(cookieHeader: string | undefined): string {
+export function parseCookieToken(cookieHeader: string | undefined): string {
   if (!cookieHeader) return '';
   const parts = cookieHeader.split(';');
   for (const part of parts) {
@@ -89,6 +132,16 @@ function parseCookieToken(cookieHeader: string | undefined): string {
     }
   }
   return '';
+}
+
+export function extractTokensFromRequest(req: Request): string[] {
+  const tokens: string[] = [];
+  const header = req.headers.authorization || '';
+  const bearerToken = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (bearerToken) tokens.push(bearerToken);
+  const cookieToken = parseCookieToken(req.headers.cookie);
+  if (cookieToken && cookieToken !== bearerToken) tokens.push(cookieToken);
+  return tokens;
 }
 
 function verifyCookieCsrf(req: Request): boolean {

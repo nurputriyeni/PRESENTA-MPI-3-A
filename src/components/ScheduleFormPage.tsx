@@ -64,7 +64,14 @@ export function ScheduleFormPage({
 
   useEffect(() => {
     setLocalMkList(mataKuliahList);
-  }, [mataKuliahList]);
+    if (!isEditing && mataKuliahId === 0 && mataKuliahList.length > 0) {
+      const target = preselectedCourse || mataKuliahList[0];
+      setMataKuliahId(target.mata_kuliah_id);
+      if (target.waktu_mulai_kuliah) setWaktuMulai(target.waktu_mulai_kuliah);
+      if (target.waktu_selesai_kuliah) setWaktuSelesai(target.waktu_selesai_kuliah);
+      setKeterangan(target.ruang ? `Ruang ${target.ruang}` : '');
+    }
+  }, [mataKuliahList, isEditing, mataKuliahId, preselectedCourse]);
 
   const selectedCourse = localMkList.find((mk) => mk.mata_kuliah_id === mataKuliahId);
 
@@ -197,41 +204,42 @@ export function ScheduleFormPage({
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 mb-2"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Kembali ke Daftar Jadwal</span>
-          </button>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
-            {isEditing ? 'Edit Jadwal Presentasi' : 'Tambah Jadwal Presentasi Baru'}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Masukkan data presentasi yang diterima dari PJ Mata Kuliah ke basis data kelas.
-          </p>
-        </div>
+      <div className="mb-6 bg-gradient-to-r from-pink-50 via-rose-50 to-violet-50 border border-pink-200 rounded-3xl p-5 sm:p-6 pastel-card">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-pink-700 hover:text-pink-900 mb-2"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Kembali ke Daftar Jadwal</span>
+        </button>
+        <h1 className="font-display text-2xl font-extrabold text-slate-900">
+          {isEditing ? '✏️ Edit Jadwal Presentasi' : '✨ Tambah Jadwal Presentasi Baru'}
+        </h1>
+        <p className="text-sm text-slate-600 mt-1">
+          Masukkan data presentasi yang diterima dari PJ Mata Kuliah ke basis data kelas MPI 3A.
+        </p>
       </div>
 
       {error && (
-        <div className="mb-5 p-3.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-sm">
+        <div className="mb-5 p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-sm font-medium">
           {error}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
+      <form
+        onSubmit={handleSubmit}
+        className="bg-white/95 border border-violet-200 rounded-3xl p-6 sm:p-8 space-y-6 pastel-card"
+      >
         {/* Mata Kuliah */}
         <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="text-sm font-medium text-slate-800">Mata Kuliah</label>
+          <div className="flex items-center justify-between mb-2">
+            <label className="text-sm font-bold text-violet-950">📚 Mata Kuliah</label>
             {!isEditing && (
               <button
                 type="button"
                 onClick={() => setShowNewMk((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-bold text-pink-700 hover:underline"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{showNewMk ? 'Batal Tambah MK' : 'Tambah Mata Kuliah Baru'}</span>
@@ -240,33 +248,33 @@ export function ScheduleFormPage({
           </div>
 
           {showNewMk ? (
-            <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
+            <div className="p-4 rounded-2xl bg-violet-50/70 border border-violet-200 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   type="text"
                   value={newMkKode}
                   onChange={(e) => setNewMkKode(e.target.value)}
                   placeholder="Kode MK (mis. AKM301)"
-                  className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-mono-tabular"
+                  className="px-3.5 py-2.5 rounded-2xl border border-violet-200 bg-white text-sm font-mono-tabular"
                 />
                 <input
                   type="text"
                   value={newMkNama}
                   onChange={(e) => setNewMkNama(e.target.value)}
                   placeholder="Nama Mata Kuliah"
-                  className="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
+                  className="sm:col-span-2 px-3.5 py-2.5 rounded-2xl border border-violet-200 bg-white text-sm"
                 />
               </div>
               <button
                 type="button"
                 onClick={handleQuickAddMk}
-                className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                className="px-4 py-2 rounded-2xl bg-violet-600 text-white text-xs font-bold hover:bg-violet-700"
               >
                 Simpan Mata Kuliah
               </button>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               <select
                 value={mataKuliahId}
                 disabled={isEditing}
@@ -280,7 +288,7 @@ export function ScheduleFormPage({
                     setKeterangan(found.ruang ? `Ruang ${found.ruang}` : '');
                   }
                 }}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm disabled:bg-slate-50 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-4 py-2.5 rounded-2xl border border-violet-200 bg-violet-50/30 text-sm text-slate-900 disabled:bg-slate-50 disabled:text-slate-600 focus:outline-none focus:ring-2 focus:ring-violet-400"
               >
                 <option value={0}>-- Pilih Mata Kuliah --</option>
                 {localMkList.map((mk) => (
@@ -292,18 +300,18 @@ export function ScheduleFormPage({
               </select>
 
               {selectedCourse && (selectedCourse.hari || selectedCourse.dosen_pengampu || selectedCourse.pj_mata_kuliah) && (
-                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
-                  <div className="space-y-0.5">
+                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-violet-50 via-sky-50 to-emerald-50 border border-violet-200/80 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-1">
                     <p>
-                      <strong className="text-slate-800">{selectedCourse.hari}</strong>
+                      🗓️ <strong className="text-violet-950">{selectedCourse.hari}</strong>
                       {selectedCourse.waktu_mulai_kuliah &&
-                        ` · ${selectedCourse.waktu_mulai_kuliah}–${selectedCourse.waktu_selesai_kuliah} WIB`}
-                      {selectedCourse.ruang && ` · Ruang ${selectedCourse.ruang}`}
+                        ` · ⏰ ${selectedCourse.waktu_mulai_kuliah}–${selectedCourse.waktu_selesai_kuliah} WIB`}
+                      {selectedCourse.ruang && ` · 🏫 Ruang ${selectedCourse.ruang}`}
                     </p>
                     <p>
-                      {selectedCourse.dosen_pengampu && `Dosen: ${selectedCourse.dosen_pengampu}`}
+                      {selectedCourse.dosen_pengampu && `👩‍🏫 Dosen: ${selectedCourse.dosen_pengampu}`}
                       {selectedCourse.dosen_pengampu && selectedCourse.pj_mata_kuliah && ' · '}
-                      {selectedCourse.pj_mata_kuliah && `PJ MK: ${selectedCourse.pj_mata_kuliah}`}
+                      {selectedCourse.pj_mata_kuliah && `⭐ PJ MK: ${selectedCourse.pj_mata_kuliah}`}
                     </p>
                   </div>
                 </div>
@@ -313,17 +321,17 @@ export function ScheduleFormPage({
         </div>
 
         {/* Kelompok */}
-        <div className="border-t border-slate-100 pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <label className="text-sm font-medium text-slate-800">Kelompok Presentasi</label>
+        <div className="border-t border-pink-100 pt-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <label className="text-sm font-bold text-sky-950">👥 Kelompok Presentasi</label>
             {!isEditing && (
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+              <div className="flex items-center gap-1 p-1 bg-sky-50 border border-sky-200 rounded-2xl">
                 <button
                   type="button"
                   onClick={() => setGroupMode('existing')}
                   disabled={groupsForCourse.length === 0}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors disabled:opacity-40 ${
-                    groupMode === 'existing' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-colors disabled:opacity-40 ${
+                    groupMode === 'existing' ? 'bg-sky-600 text-white shadow-xs' : 'text-sky-900'
                   }`}
                 >
                   Pilih Kelompok Ada
@@ -334,8 +342,8 @@ export function ScheduleFormPage({
                     setGroupMode('new');
                     setSelectedMemberIds([]);
                   }}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
-                    groupMode === 'new' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-colors ${
+                    groupMode === 'new' ? 'bg-pink-500 text-white shadow-xs' : 'text-slate-700'
                   }`}
                 >
                   Buat Kelompok Baru
@@ -348,7 +356,7 @@ export function ScheduleFormPage({
             <select
               value={kelompokId}
               onChange={(e) => handleSelectExistingGroup(Number(e.target.value))}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-4 py-2.5 rounded-2xl border border-sky-200 bg-sky-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
             >
               <option value={0}>-- Pilih Kelompok --</option>
               {groupsForCourse.map((g) => (
@@ -363,43 +371,43 @@ export function ScheduleFormPage({
               value={newKelompokName}
               onChange={(e) => setNewKelompokName(e.target.value)}
               placeholder="Contoh: Kelompok 1 atau Kelompok 4"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-4 py-2.5 rounded-2xl border border-pink-200 bg-pink-50/25 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
             />
           )}
         </div>
 
         {/* Anggota Kelompok */}
         <div>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <label className="text-sm font-medium text-slate-800">
-              Anggota Kelompok ({selectedMemberIds.length} dipilih)
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <label className="text-sm font-bold text-emerald-950">
+              🎓 Anggota Kelompok ({selectedMemberIds.length} dipilih)
             </label>
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
                 placeholder="Cari nama/NIM..."
-                className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="pl-8 pr-3 py-1.5 rounded-2xl border border-emerald-200 bg-emerald-50/30 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400"
               />
             </div>
           </div>
 
-          <div className="border border-slate-200 rounded-lg max-h-52 overflow-y-auto divide-y divide-slate-100">
+          <div className="border border-emerald-200 rounded-2xl max-h-56 overflow-y-auto divide-y divide-emerald-100 bg-white">
             {filteredStudents.map((m) => {
               const checked = selectedMemberIds.includes(m.mahasiswa_id);
               return (
                 <label
                   key={m.mahasiswa_id}
-                  className={`flex items-center justify-between px-3.5 py-2.5 text-sm cursor-pointer transition-colors ${
-                    checked ? 'bg-blue-50/60' : 'hover:bg-slate-50'
+                  className={`flex items-center justify-between px-4 py-2.5 text-sm cursor-pointer transition-colors ${
+                    checked ? 'bg-emerald-50/90' : 'hover:bg-sky-50/50'
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     <span
-                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                        checked ? 'bg-blue-700 border-blue-700 text-white' : 'border-slate-300 bg-white'
+                      className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center shrink-0 ${
+                        checked ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-slate-300 bg-white'
                       }`}
                     >
                       {checked && <Check className="w-3 h-3" />}
@@ -410,63 +418,63 @@ export function ScheduleFormPage({
                       onChange={() => toggleMember(m.mahasiswa_id)}
                       className="sr-only"
                     />
-                    <span className="font-medium text-slate-900">{m.nama}</span>
+                    <span className="font-semibold text-slate-900">{m.nama}</span>
                   </div>
-                  <span className="text-xs text-slate-500 font-mono-tabular">
+                  <span className="text-xs text-slate-600 font-mono-tabular">
                     {m.nim} · {m.kelas}
                   </span>
                 </label>
               );
             })}
           </div>
-          <p className="text-xs text-slate-500 mt-1.5">
-            Mahasiswa yang terpilih akan otomatis melihat jadwal ini di dashboard pribadi dan menerima pengingat.
+          <p className="text-xs text-slate-600 mt-2">
+            ⭐ Mahasiswa yang terpilih akan otomatis melihat jadwal ini di dashboard pribadi dan menerima pengingat.
           </p>
         </div>
 
         {/* Materi / Topik */}
-        <div className="border-t border-slate-100 pt-5">
-          <label className="block text-sm font-medium text-slate-800 mb-1.5">Materi atau Topik Presentasi</label>
+        <div className="border-t border-pink-100 pt-5">
+          <label className="block text-sm font-bold text-slate-900 mb-1.5">📝 Materi atau Topik Presentasi</label>
           <input
             type="text"
             required
             value={materi}
             onChange={(e) => setMateri(e.target.value)}
             placeholder="Contoh: Implementasi Basis Data Relasional SQL"
-            className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="w-full px-4 py-2.5 rounded-2xl border border-pink-200 bg-pink-50/20 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
           />
         </div>
 
         {/* Tanggal & Waktu */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-sm font-medium text-slate-800 mb-1.5">Tanggal</label>
+            <label className="block text-sm font-bold text-slate-900 mb-1.5">🗓️ Tanggal</label>
             <input
               type="date"
               required
               value={tanggal}
               onChange={(e) => setTanggal(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-4 py-2.5 rounded-2xl border border-sky-200 bg-sky-50/25 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-sky-400"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-800 mb-1.5">Waktu Mulai</label>
+            <label className="block text-sm font-bold text-slate-900 mb-1.5">⏰ Waktu Mulai</label>
             <input
               type="time"
               required
               value={waktuMulai}
               onChange={(e) => setWaktuMulai(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-4 py-2.5 rounded-2xl border border-amber-200 bg-amber-50/25 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-800 mb-1.5">Waktu Selesai</label>
+            <label className="block text-sm font-bold text-slate-900 mb-1.5">⏰ Waktu Selesai</label>
             <input
               type="time"
               required
               value={waktuSelesai}
               onChange={(e) => setWaktuSelesai(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-4 py-2.5 rounded-2xl border border-amber-200 bg-amber-50/25 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-amber-400"
             />
           </div>
         </div>
@@ -474,24 +482,24 @@ export function ScheduleFormPage({
         {/* Keterangan & Status */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="sm:col-span-2">
-            <label className="block text-sm font-medium text-slate-800 mb-1.5">
-              Keterangan / Urutan Presentasi
+            <label className="block text-sm font-bold text-slate-900 mb-1.5">
+              🏫 Keterangan / Ruangan & Urutan Presentasi
             </label>
             <input
               type="text"
               value={keterangan}
               onChange={(e) => setKeterangan(e.target.value)}
-              placeholder="Contoh: Urutan ke-2 · Ruang 302"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              placeholder="Contoh: Ruang N 302 · Urutan ke-2"
+              className="w-full px-4 py-2.5 rounded-2xl border border-violet-200 bg-violet-50/25 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-800 mb-1.5">Status Presentasi</label>
+            <label className="block text-sm font-bold text-slate-900 mb-1.5">⭐ Status Presentasi</label>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value as PresentationStatus)}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-4 py-2.5 rounded-2xl border border-violet-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-violet-400"
             >
               <option value="Belum">Belum (Merah)</option>
               <option value="Selesai">Selesai (Hijau)</option>
@@ -500,21 +508,21 @@ export function ScheduleFormPage({
         </div>
 
         {/* Actions */}
-        <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+        <div className="pt-4 border-t border-pink-100 flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
+            className="px-4 py-2.5 rounded-2xl border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 transition-colors"
           >
             Batal
           </button>
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-colors"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 text-white text-sm font-bold hover:from-pink-600 hover:to-rose-600 shadow-sm shadow-pink-200 disabled:opacity-50 transition-all"
           >
             <Save className="w-4 h-4" />
-            <span>{submitting ? 'Menyimpan...' : isEditing ? 'Simpan Perubahan' : 'Simpan Jadwal'}</span>
+            <span>{submitting ? 'Menyimpan...' : isEditing ? 'Simpan Perubahan ✨' : 'Simpan Jadwal ✨'}</span>
           </button>
         </div>
       </form>

@@ -3,8 +3,19 @@
 @layer base {
   :root {
     font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: #1e1b4b;
+    background-color: #fff9fc;
+  }
+
+  body {
+    background-color: #fff9fc;
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(251, 207, 232, 0.35) 0%, transparent 36%),
+      radial-gradient(circle at 88% 15%, rgba(186, 230, 253, 0.35) 0%, transparent 36%),
+      radial-gradient(circle at 80% 88%, rgba(221, 214, 254, 0.32) 0%, transparent 38%),
+      radial-gradient(circle at 18% 85%, rgba(167, 243, 208, 0.28) 0%, transparent 34%);
+    background-attachment: fixed;
+    color: #1e1b4b;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -16,8 +27,254 @@
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  button {
+    transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.96);
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.pastel-card {
+  box-shadow: 0 10px 28px -10px rgba(139, 92, 246, 0.14), 0 4px 12px -4px rgba(244, 114, 182, 0.1);
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rowFade {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes presentaBounce {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.92);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(3px) scale(1.04);
+  }
+  80% {
+    transform: translateY(-2px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-12px) rotate(4deg);
+  }
+}
+
+@keyframes floatReverse {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(10px) rotate(-4deg);
+  }
+}
+
+@keyframes softPulsePink {
+  0%, 100% {
+    box-shadow: 0 4px 14px -2px rgba(244, 63, 94, 0.28), 0 0 0 0 rgba(244, 114, 182, 0.42);
+  }
+  50% {
+    box-shadow: 0 8px 20px -2px rgba(244, 63, 94, 0.36), 0 0 0 7px rgba(244, 114, 182, 0);
+  }
+}
+
+@keyframes confettiFall {
+  0% {
+    opacity: 0;
+    transform: translateY(-18px) rotate(0deg) scale(0.7);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(8px) rotate(75deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(95px) rotate(280deg) scale(0.85);
+  }
+}
+
+@keyframes checkPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-12deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes iconPop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  45% {
+    transform: scale(1.2) rotate(-8deg);
+  }
+  100% {
+    transform: scale(1.08) rotate(0deg);
+  }
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-card-rise {
+  animation: cardRise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-row-fade {
+  animation: rowFade 260ms ease-out both;
+}
+
+.animate-presenta-bounce {
+  animation: presentaBounce 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}
+
+.animate-float-reverse {
+  animation: floatReverse 6.4s ease-in-out infinite;
+}
+
+.btn-pulse-pastel {
+  animation: softPulsePink 2.4s ease-in-out infinite;
+}
+
+.animate-confetti-fall {
+  animation: confettiFall 2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-check-pop {
+  animation: checkPop 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-icon-pop {
+  animation: iconPop 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-spin-slow {
+  animation: spinSlow 3.6s linear infinite;
+}
+
+@keyframes bellRing {
+  0%, 70%, 100% {
+    transform: rotate(0deg);
+  }
+  75% {
+    transform: rotate(14deg);
+  }
+  80% {
+    transform: rotate(-12deg);
+  }
+  85% {
+    transform: rotate(9deg);
+  }
+  90% {
+    transform: rotate(-6deg);
+  }
+  95% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-bell-ring {
+  animation: bellRing 3.2s ease-in-out infinite;
+  transform-origin: top center;
+}
+
+.animate-pop-in {
+  animation: popIn 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-enter,
+  .animate-card-rise,
+  .animate-row-fade,
+  .animate-presenta-bounce,
+  .animate-float-slow,
+  .animate-float-reverse,
+  .btn-pulse-pastel,
+  .animate-confetti-fall,
+  .animate-check-pop,
+  .animate-icon-pop,
+  .animate-spin-slow,
+  .animate-bell-ring,
+  .animate-pop-in {
+    animation: none !important;
+  }
 }

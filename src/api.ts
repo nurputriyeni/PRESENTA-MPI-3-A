@@ -68,6 +68,18 @@ export const api = {
 
   getMe: () => request<{ user: AuthUser; mahasiswa: Mahasiswa | null }>('/api/auth/me'),
 
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: boolean; user: AuthUser }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  resetMahasiswaPassword: (mahasiswaId: number) =>
+    request<{ ok: boolean; mahasiswa_id: number; nama: string; nim: string }>(
+      `/api/mahasiswa/${mahasiswaId}/reset-password`,
+      { method: 'POST' }
+    ),
+
   getMahasiswa: (q?: string) =>
     request<Mahasiswa[]>(`/api/mahasiswa${q ? `?q=${encodeURIComponent(q)}` : ''}`),
 
@@ -211,6 +223,10 @@ export const api = {
         jadwal_id: number;
         waktu_kirim: string;
         jenis_pengingat: string;
+        judul?: string;
+        pesan?: string;
+        ruang?: string;
+        anggota_ringkas?: string;
         materi: string;
         tanggal: string;
         waktu_mulai: string;
@@ -219,6 +235,11 @@ export const api = {
         nama_mata_kuliah: string;
       }>;
     }>('/api/notifikasi/cek-jatuh-tempo', { method: 'POST' }),
+
+  markAllNotificationsRead: () =>
+    request<{ ok: boolean; updated: number }>('/api/notifikasi/tandai-semua-dibaca', {
+      method: 'POST',
+    }),
 
   updateNotifikasiStatus: (id: number, status_kirim: 'Terkirim' | 'Dibaca') =>
     request<{ ok: boolean }>(`/api/notifikasi/${id}/status`, {

@@ -1,17 +1,44 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, BookOpen, CalendarCheck, KeyRound, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  BookOpen,
+  CalendarCheck,
+  CheckCircle2,
+  Cloud,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Pencil,
+  ShieldCheck,
+  Star,
+  UserCheck,
+  Users,
+} from 'lucide-react';
 import { api, setAuthToken } from '../api';
+import { SEED_MAHASISWA } from '../data/mpi3aSeed';
 import type { AuthUser, BootstrapStatus, Mahasiswa } from '../types';
+import { CuteLoader } from './CuteLoader';
 
 interface LoginViewProps {
   onLoginSuccess: (user: AuthUser, mahasiswa: Mahasiswa | null) => void;
+  justLoggedOutFrom?: 'admin' | 'mahasiswa' | null;
+  onDismissLogoutNotice?: () => void;
 }
 
-export function LoginView({ onLoginSuccess }: LoginViewProps) {
-  const [roleTab, setRoleTab] = useState<'mahasiswa' | 'admin'>('mahasiswa');
-  const [studentMode, setStudentMode] = useState<'login' | 'claim'>('login');
+export function LoginView({
+  onLoginSuccess,
+  justLoggedOutFrom = null,
+  onDismissLogoutNotice,
+}: LoginViewProps) {
+  const [roleTab, setRoleTab] = useState<'mahasiswa' | 'admin'>(
+    justLoggedOutFrom === 'admin' ? 'mahasiswa' : 'mahasiswa'
+  );
+  const [studentMode, setStudentMode] = useState<'login' | 'register'>('login');
   const [bootstrap, setBootstrap] = useState<BootstrapStatus | null>(null);
   const [loadingBootstrap, setLoadingBootstrap] = useState(true);
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
+  const [showMhsPassword, setShowMhsPassword] = useState(false);
 
   // Admin state
   const [adminUsername, setAdminUsername] = useState('sekretaris');
@@ -47,6 +74,20 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
       })
       .catch((err) => {
         if (!active) return;
+        setBootstrap({
+          adminConfigured: true,
+          adminEnvOverride: false,
+          studentsPreview: SEED_MAHASISWA.map((s) => ({
+            mahasiswa_id: s.mahasiswa_id,
+            nim: s.nim,
+            nama: s.nama,
+            kelas: s.kelas,
+            has_password: 0,
+          })),
+        });
+        setClaimNim(SEED_MAHASISWA[0].nim);
+        setClaimNama(SEED_MAHASISWA[0].nama);
+        setClaimKelas(SEED_MAHASISWA[0].kelas);
         setError(err instanceof Error ? err.message : 'Gagal memuat status sistem.');
       })
       .finally(() => {
@@ -136,71 +177,112 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
     }
   }
 
+  function handleSwitchAccount(targetRole?: 'admin' | 'mahasiswa') {
+    const nextRole = targetRole ?? (roleTab === 'admin' ? 'mahasiswa' : 'admin');
+    setRoleTab(nextRole);
+    setStudentMode('login');
+    setError('');
+    setMhsUsername('');
+    setMhsPassword('');
+    setAdminPassword('');
+    if (nextRole === 'admin') {
+      setAdminUsername('sekretaris');
+    }
+    onDismissLogoutNotice?.();
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen flex flex-col relative overflow-hidden">
+      {/* Decorative Floating Pastel Elements (never cover content) */}
+      <div className="pointer-events-none select-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute top-20 left-4 sm:left-8 text-amber-300/75 animate-float-slow">
+          <Star className="w-7 h-7 fill-amber-200/80" />
+        </div>
+        <div className="absolute top-28 right-5 sm:right-10 text-sky-300/80 animate-float-reverse">
+          <Cloud className="w-10 h-10 fill-sky-100/90" />
+        </div>
+        <div className="hidden sm:block absolute bottom-14 left-8 text-pink-300/80 animate-float-reverse">
+          <BookOpen className="w-8 h-8" />
+        </div>
+        <div className="hidden sm:block absolute bottom-20 right-10 text-violet-300/85 animate-float-slow">
+          <Pencil className="w-7 h-7" />
+        </div>
+        <div className="hidden lg:block absolute top-1/2 left-4 text-emerald-300/75 animate-float-slow">
+          <Star className="w-5 h-5 fill-emerald-100/80" />
+        </div>
+        <div className="hidden lg:block absolute top-1/3 right-6 text-pink-300/75 animate-float-reverse">
+          <Cloud className="w-8 h-8 fill-pink-100/70" />
+        </div>
+      </div>
+
       {/* Top Bar */}
-      <header className="bg-white border-b border-slate-200 px-6 py-4">
+      <header className="relative z-10 bg-gradient-to-r from-pink-100/90 via-amber-50/85 to-sky-100/90 backdrop-blur border-b border-pink-200/80 px-6 py-4">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-8">
-          <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-blue-700 text-white flex items-center justify-center">
-              <CalendarCheck className="w-4 h-4" />
+          <div className="flex items-center gap-3 whitespace-nowrap shrink-0 animate-presenta-bounce">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-pink-500 via-violet-500 to-sky-500 text-white flex items-center justify-center shadow-md shadow-pink-200">
+              <CalendarCheck className="w-5 h-5" />
             </div>
-            <span className="font-display text-lg font-bold tracking-tight text-slate-900">PRESENTA</span>
+            <div className="leading-tight">
+              <span className="font-display text-xl font-extrabold tracking-tight bg-gradient-to-r from-pink-600 via-violet-600 to-sky-600 bg-clip-text text-transparent">
+                PRESENTA
+              </span>
+              <p className="text-xs font-semibold text-violet-700">Kelas MPI 3A ✨</p>
+            </div>
           </div>
-          <span className="text-xs sm:text-sm text-slate-500 truncate">
-            Pengelolaan dan Pengingat Jadwal Presentasi Kelas
+          <span className="text-xs sm:text-sm font-medium text-violet-900 truncate">
+            🗓️ Pengelolaan dan Pengingat Jadwal Presentasi Kelas
           </span>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch animate-page-enter">
           {/* Left Column: Product Context & PRD Workflow */}
-          <section className="lg:col-span-6 flex flex-col justify-between bg-white border border-slate-200 rounded-xl p-8">
+          <section className="lg:col-span-6 flex flex-col justify-between bg-white/95 border border-pink-200 rounded-3xl p-8 pastel-card">
             <div>
-              <p className="text-xs font-semibold text-blue-700 tracking-wide mb-3">
-                Sistem Jadwal Presentasi Terpusat
+              <p className="text-xs font-bold text-pink-600 tracking-wide mb-2">
+                ⭐ Sistem Jadwal Presentasi Terpusat · Kelas MPI 3A
               </p>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight mb-4">
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight mb-4">
                 Pantau jadwal presentasi kelompok tanpa ada yang terlewat.
               </h1>
-              <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-8">
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-7">
                 PRESENTA menyatukan seluruh jadwal presentasi dari berbagai mata kuliah dalam satu tempat, lengkap dengan status pelaksanaan dan pengingat otomatis sebelum giliran presentasi tiba.
               </p>
 
-              <div className="space-y-5 border-t border-slate-100 pt-6">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
+              <div className="space-y-3.5 border-t border-pink-100 pt-6">
+                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-pink-50/80 border border-pink-200/70">
+                  <div className="w-9 h-9 rounded-xl bg-pink-200/80 text-pink-700 flex items-center justify-center shrink-0">
                     <BookOpen className="w-4 h-4" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-900">1. Data dari PJ Mata Kuliah</h2>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    <h2 className="text-sm font-bold text-pink-950">1. Data dari PJ Mata Kuliah</h2>
+                    <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">
                       PJ mata kuliah mengirimkan data kelompok, materi, tanggal, dan waktu kepada sekretaris kelas.
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3.5">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
+                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-violet-50/80 border border-violet-200/70">
+                  <div className="w-9 h-9 rounded-xl bg-violet-200/80 text-violet-700 flex items-center justify-center shrink-0">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-900">2. Dikelola Sekretaris Kelas</h2>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    <h2 className="text-sm font-bold text-violet-950">2. Dikelola Sekretaris Kelas</h2>
+                    <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">
                       Sekretaris mencatat, memperbarui jadwal, serta menandai status belum (merah) atau selesai (hijau).
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3.5">
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
+                <div className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200/70">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-200/80 text-emerald-700 flex items-center justify-center shrink-0">
                     <Users className="w-4 h-4" />
                   </div>
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-900">3. Dipantau Mahasiswa</h2>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    <h2 className="text-sm font-bold text-emerald-950">3. Dipantau Mahasiswa</h2>
+                    <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">
                       Mahasiswa masuk, mencari namanya, melihat jadwal pribadi lintas mata kuliah, dan mengaktifkan notifikasi.
                     </p>
                   </div>
@@ -208,34 +290,38 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
               </div>
             </div>
 
-            <div className="mt-8 pt-5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-              <span>Aplikasi Komputer Manajemen</span>
-              <span>Kelas MPI 3A</span>
+            <div className="mt-7 pt-4 border-t border-pink-100 flex items-center justify-between text-xs font-semibold text-violet-800">
+              <span>📚 Aplikasi Komputer Manajemen</span>
+              <span>🎓 Kelas MPI 3A · 2026</span>
             </div>
           </section>
 
           {/* Right Column: Login & Identity Card */}
-          <section className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-8 flex flex-col justify-center">
+          <section className="lg:col-span-6 bg-white/95 border border-sky-200 rounded-3xl p-8 flex flex-col justify-center pastel-card">
             <div className="mb-6">
-              <h2 className="font-display text-xl font-bold text-slate-900">Masuk ke PRESENTA</h2>
-              <p className="text-sm text-slate-500 mt-1">Pilih peran Anda untuk mengakses jadwal presentasi.</p>
+              <h2 className="font-display text-2xl font-extrabold text-slate-900">
+                Masuk ke <span className="text-pink-600">PRESENTA</span> ✨
+              </h2>
+              <p className="text-sm text-slate-600 mt-1">
+                Login khusus <strong>Mahasiswa</strong> dan <strong>Sekretaris (Admin)</strong>. Dosen tidak perlu login.
+              </p>
             </div>
 
             {/* Role Selector Tabs */}
-            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg mb-6">
+            <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-gradient-to-r from-sky-100/70 via-violet-100/60 to-pink-100/70 border border-violet-200/70 rounded-2xl mb-6">
               <button
                 type="button"
                 onClick={() => {
                   setRoleTab('mahasiswa');
                   setError('');
                 }}
-                className={`py-2 px-3 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`py-2.5 px-3 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
                   roleTab === 'mahasiswa'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-sky-600 text-white shadow-sm shadow-sky-200'
+                    : 'text-slate-700 hover:bg-white/70'
                 }`}
               >
-                Mahasiswa (Peserta)
+                🎓 Mahasiswa (Peserta)
               </button>
               <button
                 type="button"
@@ -243,43 +329,58 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
                   setRoleTab('admin');
                   setError('');
                 }}
-                className={`py-2 px-3 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`py-2.5 px-3 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${
                   roleTab === 'admin'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-pink-500 text-white shadow-sm shadow-pink-200'
+                    : 'text-slate-700 hover:bg-white/70'
                 }`}
               >
-                Sekretaris Kelas (Admin)
+                🌸 Sekretaris Kelas (Admin)
               </button>
             </div>
 
+            {justLoggedOutFrom && (
+              <div className="mb-4 p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/90 text-emerald-900 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-pop-in">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>
+                  Berhasil logout dari akun{' '}
+                  <strong>{justLoggedOutFrom === 'admin' ? 'Sekretaris' : 'Mahasiswa'}</strong>. Data tetap aman — silakan masuk dengan akun lain!
+                </span>
+              </div>
+            )}
+
             {error && (
-              <div className="mb-5 p-3 rounded-lg border border-red-200 bg-red-50 text-red-700 text-sm">
+              <div className="mb-5 p-3.5 rounded-2xl border border-rose-200 bg-rose-50 text-rose-800 text-sm font-medium">
                 {error}
               </div>
             )}
 
             {loadingBootstrap ? (
-              <div className="py-10 text-center text-sm text-slate-500">Memuat informasi akun...</div>
+              <CuteLoader
+                compact
+                message="Sebentar ya, lagi memuat..."
+                subtitle="Menyiapkan data akun kelas MPI 3A"
+              />
             ) : roleTab === 'admin' ? (
               bootstrap && !bootstrap.adminConfigured ? (
                 <form onSubmit={handleAdminSetup} className="space-y-4">
-                  <div className="p-3.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-900 text-xs leading-relaxed">
-                    <strong>Pengaturan Awal Sekretaris:</strong> Akun admin <span className="font-mono-tabular font-semibold">sekretaris</span> belum memiliki kata sandi. Buat kata sandi sekarang untuk mengaktifkan dashboard pengelolaan jadwal.
+                  <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/90 text-amber-950 text-xs leading-relaxed">
+                    <strong>Pengaturan Awal Sekretaris:</strong> Akun admin{' '}
+                    <span className="font-mono-tabular font-semibold">sekretaris</span> belum memiliki kata sandi. Buat kata sandi sekarang untuk mengaktifkan dashboard pengelolaan jadwal.
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Username Admin</label>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">Username Admin</label>
                     <input
                       type="text"
                       value="sekretaris"
                       disabled
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 text-sm font-mono-tabular"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-pink-200 bg-pink-50/60 text-slate-700 text-sm font-mono-tabular"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Buat Kata Sandi Baru</label>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">Buat Kata Sandi Baru</label>
                     <input
                       type="password"
                       required
@@ -287,12 +388,12 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
                       value={adminSetupPassword}
                       onChange={(e) => setAdminSetupPassword(e.target.value)}
                       placeholder="Minimal 6 karakter"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-pink-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Ulangi Kata Sandi</label>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">Ulangi Kata Sandi</label>
                     <input
                       type="password"
                       required
@@ -300,14 +401,14 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
                       value={adminSetupConfirm}
                       onChange={(e) => setAdminSetupConfirm(e.target.value)}
                       placeholder="Masukkan kembali kata sandi"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-pink-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 text-white text-sm font-bold hover:from-pink-600 hover:to-rose-600 shadow-sm shadow-pink-200 disabled:opacity-50 transition-all"
                   >
                     <KeyRound className="w-4 h-4" />
                     <span>{submitting ? 'Mengaktifkan...' : 'Aktifkan & Masuk sebagai Sekretaris'}</span>
@@ -316,197 +417,188 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
               ) : (
                 <form onSubmit={handleAdminLogin} className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Username Sekretaris</label>
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">Username Sekretaris</label>
                     <input
                       type="text"
                       required
                       value={adminUsername}
                       onChange={(e) => setAdminUsername(e.target.value)}
                       placeholder="sekretaris"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                      className="w-full px-4 py-2.5 rounded-2xl border border-pink-200 bg-pink-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1.5">Kata Sandi</label>
-                    <input
-                      type="password"
-                      required
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="Masukkan kata sandi sekretaris"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                    />
+                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">Password</label>
+                    <div className="relative">
+                      <input
+                        type={showAdminPassword ? 'text' : 'password'}
+                        required
+                        value={adminPassword}
+                        onChange={(e) => setAdminPassword(e.target.value)}
+                        placeholder="Masukkan password sekretaris"
+                        className="w-full px-4 py-2.5 pr-11 rounded-2xl border border-pink-200 bg-pink-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-pink-400"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminPassword((v) => !v)}
+                        aria-label={showAdminPassword ? 'Sembunyikan password' : 'Lihat password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-pink-600 p-1"
+                      >
+                        {showAdminPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
 
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-colors"
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-gradient-to-r from-pink-500 to-rose-500 text-white text-sm font-bold hover:from-pink-600 hover:to-rose-600 shadow-sm shadow-pink-200 disabled:opacity-50 transition-all"
                   >
-                    <span>{submitting ? 'Memverifikasi...' : 'Masuk sebagai Sekretaris'}</span>
+                    <span>{submitting ? 'Memverifikasi...' : 'Masuk sebagai Sekretaris 🌸'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
+
+                  <div className="p-3.5 rounded-2xl border border-pink-200/80 bg-pink-50/70 text-xs text-pink-950 leading-relaxed">
+                    🔐 Username sekretaris adalah <span className="font-mono-tabular font-bold">sekretaris</span>. Password dapat diganti kapan saja di menu <strong>Profil &amp; Pengaturan</strong>.
+                  </div>
                 </form>
               )
             ) : (
               <div>
-                <div className="flex items-center justify-between gap-4 mb-4 pb-3 border-b border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStudentMode('login');
-                      setError('');
-                    }}
-                    className={`text-xs font-semibold pb-1 border-b-2 transition-colors ${
-                      studentMode === 'login'
-                        ? 'border-blue-700 text-blue-700'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    Sudah Punya Kata Sandi
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStudentMode('claim');
-                      setError('');
-                    }}
-                    className={`text-xs font-semibold pb-1 border-b-2 transition-colors ${
-                      studentMode === 'claim'
-                        ? 'border-blue-700 text-blue-700'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    Aktivasi / Daftar Mahasiswa Baru
-                  </button>
-                </div>
-
                 {studentMode === 'login' ? (
                   <form onSubmit={handleMahasiswaLogin} className="space-y-4">
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1.5">NIM / Username</label>
+                      <label className="block text-sm font-semibold text-slate-800 mb-1.5">
+                        Username (Nama Lengkap)
+                      </label>
                       <input
                         type="text"
                         required
+                        list="mpi3a-student-names"
+                        autoComplete="username"
                         value={mhsUsername}
                         onChange={(e) => setMhsUsername(e.target.value)}
-                        placeholder="Contoh: 2530109012"
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
+                        placeholder="Contoh: Aulia Aqilatunnida"
+                        className="w-full px-4 py-2.5 rounded-2xl border border-sky-200 bg-sky-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
                       />
+                      <datalist id="mpi3a-student-names">
+                        {(bootstrap?.studentsPreview || SEED_MAHASISWA).map((s) => (
+                          <option key={s.mahasiswa_id} value={s.nama}>
+                            {s.nim}
+                          </option>
+                        ))}
+                      </datalist>
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1.5">Kata Sandi</label>
-                      <input
-                        type="password"
-                        required
-                        value={mhsPassword}
-                        onChange={(e) => setMhsPassword(e.target.value)}
-                        placeholder="Masukkan kata sandi Anda"
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600"
-                      />
+                      <label className="block text-sm font-semibold text-slate-800 mb-1.5">Password</label>
+                      <div className="relative">
+                        <input
+                          type={showMhsPassword ? 'text' : 'password'}
+                          required
+                          autoComplete="current-password"
+                          value={mhsPassword}
+                          onChange={(e) => setMhsPassword(e.target.value)}
+                          placeholder="Password awal = NIM (contoh: 2530109002)"
+                          className="w-full px-4 py-2.5 pr-11 rounded-2xl border border-sky-200 bg-sky-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowMhsPassword((v) => !v)}
+                          aria-label={showMhsPassword ? 'Sembunyikan password' : 'Lihat password'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-sky-600 p-1"
+                        >
+                          {showMhsPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl border border-sky-200/80 bg-sky-50/75 text-xs text-sky-950 leading-relaxed">
+                      💡 <strong>Info Login Mahasiswa:</strong> Username = <strong>Nama Lengkap</strong>, Password awal = <strong>NIM</strong> (contoh: <span className="font-semibold">Aulia Aqilatunnida</span> / <span className="font-mono-tabular font-semibold">2530109002</span>). Setelah masuk, Anda bebas mengganti password di menu <strong>Profil &amp; Pengaturan</strong>.
                     </div>
 
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-colors"
+                      className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white text-sm font-bold hover:from-sky-600 hover:to-indigo-600 shadow-sm shadow-sky-200 disabled:opacity-50 transition-all"
                     >
-                      <span>{submitting ? 'Memverifikasi...' : 'Masuk sebagai Mahasiswa'}</span>
+                      <span>{submitting ? 'Memverifikasi...' : 'Masuk sebagai Mahasiswa 🎓'}</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
 
-                    {bootstrap && bootstrap.studentsPreview.some((s) => s.has_password === 0) && (
-                      <p className="text-xs text-slate-500 pt-1">
-                        Baru pertama kali masuk?{' '}
-                        <button
-                          type="button"
-                          onClick={() => setStudentMode('claim')}
-                          className="text-blue-700 font-medium hover:underline"
-                        >
-                          Aktifkan akun mahasiswa dengan NIM Anda
-                        </button>
-                        .
-                      </p>
-                    )}
+                    <div className="flex items-center justify-between gap-2 pt-1 text-xs text-slate-600">
+                      <span>Lupa password baru? Minta Sekretaris reset ke NIM.</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClaimNim('');
+                          setClaimNama('');
+                          setClaimKelas('MPI 3A');
+                          setStudentMode('register');
+                          setError('');
+                        }}
+                        className="text-violet-700 font-bold hover:underline shrink-0"
+                      >
+                        Daftar baru
+                      </button>
+                    </div>
                   </form>
                 ) : (
                   <form onSubmit={handleMahasiswaClaim} className="space-y-4">
-                    {bootstrap && bootstrap.studentsPreview.some((s) => s.has_password === 0) && (
-                      <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1.5">
-                          Pilih Nama Terdaftar di Kelas (Opsional)
-                        </label>
-                        <select
-                          value={selectedPreviewStudent ? selectedPreviewStudent.nim : ''}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setClaimNim(val);
-                            const found = bootstrap.studentsPreview.find((s) => s.nim === val);
-                            if (found) {
-                              setClaimNama(found.nama);
-                              setClaimKelas(found.kelas);
-                            } else {
-                              setClaimNama('');
-                              setClaimKelas('MPI 3A');
-                            }
-                          }}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                        >
-                          <option value="">-- Daftar Mahasiswa Baru --</option>
-                          {bootstrap.studentsPreview
-                            .filter((s) => s.has_password === 0)
-                            .map((s) => (
-                              <option key={s.mahasiswa_id} value={s.nim}>
-                                {s.nama} ({s.nim} · {s.kelas})
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                    )}
+                    <div className="flex items-center justify-between pb-2 border-b border-violet-100">
+                      <span className="text-xs font-bold text-violet-800">Pendaftaran Mahasiswa Baru</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudentMode('login');
+                          setError('');
+                        }}
+                        className="text-xs font-bold text-sky-700 hover:underline"
+                      >
+                        Kembali ke Login
+                      </button>
+                    </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1.5">NIM</label>
+                      <label className="block text-sm font-semibold text-slate-800 mb-1.5">NIM</label>
                       <input
                         type="text"
                         required
                         value={claimNim}
                         onChange={(e) => setClaimNim(e.target.value)}
                         placeholder="Masukkan NIM"
-                        className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className="w-full px-4 py-2.5 rounded-2xl border border-violet-200 bg-violet-50/30 text-sm font-mono-tabular focus:outline-none focus:ring-2 focus:ring-violet-400"
                       />
                     </div>
 
-                    {!selectedPreviewStudent && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-sm font-medium text-slate-700 mb-1.5">Nama Lengkap</label>
-                          <input
-                            type="text"
-                            required
-                            value={claimNama}
-                            onChange={(e) => setClaimNama(e.target.value)}
-                            placeholder="Nama lengkap"
-                            className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-slate-700 mb-1.5">Kelas</label>
-                          <input
-                            type="text"
-                            required
-                            value={claimKelas}
-                            onChange={(e) => setClaimKelas(e.target.value)}
-                            placeholder="MPI 3A"
-                            className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                          />
-                        </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-sm font-semibold text-slate-800 mb-1.5">Nama Lengkap</label>
+                        <input
+                          type="text"
+                          required
+                          value={claimNama}
+                          onChange={(e) => setClaimNama(e.target.value)}
+                          placeholder="Nama lengkap"
+                          className="w-full px-4 py-2.5 rounded-2xl border border-violet-200 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400"
+                        />
                       </div>
-                    )}
+                      <div>
+                        <label className="block text-sm font-semibold text-slate-800 mb-1.5">Kelas</label>
+                        <input
+                          type="text"
+                          required
+                          value={claimKelas}
+                          onChange={(e) => setClaimKelas(e.target.value)}
+                          placeholder="MPI 3A"
+                          className="w-full px-4 py-2.5 rounded-2xl border border-violet-200 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400"
+                        />
+                      </div>
+                    </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1.5">Buat Kata Sandi</label>
+                      <label className="block text-sm font-semibold text-slate-800 mb-1.5">Buat Password</label>
                       <input
                         type="password"
                         required
@@ -514,20 +606,39 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
                         value={claimPassword}
                         onChange={(e) => setClaimPassword(e.target.value)}
                         placeholder="Minimal 6 karakter"
-                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                        className="w-full px-4 py-2.5 rounded-2xl border border-violet-200 bg-violet-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-violet-400"
                       />
                     </div>
 
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-blue-700 text-white text-sm font-semibold hover:bg-blue-800 disabled:opacity-50 transition-colors"
+                      className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-gradient-to-r from-violet-500 to-purple-500 text-white text-sm font-bold hover:from-violet-600 hover:to-purple-600 shadow-sm shadow-violet-200 disabled:opacity-50 transition-all"
                     >
                       <UserCheck className="w-4 h-4" />
-                      <span>{submitting ? 'Memproses...' : 'Aktifkan & Masuk'}</span>
+                      <span>{submitting ? 'Memproses...' : 'Daftar & Masuk ✨'}</span>
                     </button>
                   </form>
                 )}
+              </div>
+            )}
+
+            {/* Quick Ganti Akun Switch Button */}
+            {!loadingBootstrap && (
+              <div className="mt-5 pt-4 border-t border-pink-100 flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => handleSwitchAccount()}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl border border-pink-200 bg-pink-50/80 text-xs font-bold text-pink-800 hover:bg-pink-100 hover:border-pink-300 transition-all"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  <span>
+                    Ganti Akun:{' '}
+                    {roleTab === 'admin'
+                      ? 'Pindah ke Login Mahasiswa'
+                      : 'Pindah ke Login Sekretaris'}
+                  </span>
+                </button>
               </div>
             )}
           </section>

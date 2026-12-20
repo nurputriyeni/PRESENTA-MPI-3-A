@@ -10,7 +10,14 @@ import {
   syncStudentReminderSettings,
   verifyPassword,
 } from './server/db.ts';
-import { requireAdmin, requireAuth, signAuthToken, type AuthedRequest } from './server/auth.ts';
+import {
+  extractTokensFromRequest,
+  requireAdmin,
+  requireAuth,
+  revokeAuthToken,
+  signAuthToken,
+  type AuthedRequest,
+} from './server/auth.ts';
 
 initDatabase();
 
@@ -28,7 +35,7 @@ function setSessionCookie(res: express.Response, token: string): void {
 function clearSessionCookie(res: express.Response): void {
   res.setHeader(
     'Set-Cookie',
-    'presenta_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned'
+    'presenta_session=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=None; Partitioned'
   );
 }
 
@@ -88,7 +95,8 @@ app.get('/api/auth/bootstrap-status', (_req, res) => {
   const studentsPreview = db
     .prepare(`
       SELECT m.mahasiswa_id, m.nim, m.nama, m.kelas,
-             CASE WHEN u.password_hash IS NOT NULL AND u.password_hash != '' THEN 1 ELSE 0 END as has_password
+             CASE WHEN u.password_hash IS NOT NULL AND u.password_hash != '' THEN 1 ELSE 0 END as has_password,
+             u.password_is_default
       FROM MAHASISWA m
       JOIN USERS u ON u.user_id = m.user_id
       WHERE u.is_active = 1
@@ -100,6 +108,7 @@ app.get('/api/auth/bootstrap-status', (_req, res) => {
     nama: string;
     kelas: string;
     has_password: number;
+    password_is_default: number;
   }>;
 
   res.json({
@@ -144,7 +153,9 @@ app.post('/api/auth/admin-setup', (req, res) => {
 
   const hashed = hashPassword(password);
   const updateRes = db
-    .prepare("UPDATE USERS SET password_hash = ? WHERE user_id = ? AND (password_hash = '' OR password_hash IS NULL)")
+    .prepare(
+      "UPDATE USERS SET password_hash = ?, password_is_default = 0 WHERE user_id = ? AND (password_hash = '' OR password_hash IS NULL)"
+    )
     .run(hashed, adminUser.user_id);
 
   if (updateRes.changes === 0) {
@@ -157,33 +168,79 @@ app.post('/api/auth/admin-setup', (req, res) => {
     username: adminUser.username,
     role: 'admin' as const,
     mahasiswa_id: null,
+    password_is_default: 0,
   };
   const token = signAuthToken(authCtx);
   setSessionCookie(res, token);
   res.json({ token, user: authCtx, mahasiswa: null });
 });
 
-// Login for Admin (Sekretaris) and Mahasiswa
+// Login for Admin (Sekretaris) and Mahasiswa (Dosen does not log in)
 app.post('/api/auth/login', (req, res) => {
-  const usernameInput = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const rawUsername = typeof req.body?.username === 'string' ? req.body.username : '';
+  const usernameInput = rawUsername.trim().replace(/\s+/g, ' ');
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  const expectedRole = req.body?.expectedRole === 'admin' || req.body?.expectedRole === 'mahasiswa'
-    ? req.body.expectedRole
-    : null;
+  const expectedRole =
+    req.body?.expectedRole === 'admin' || req.body?.expectedRole === 'mahasiswa'
+      ? req.body.expectedRole
+      : null;
 
   if (!usernameInput || !password) {
-    res.status(400).json({ error: 'Nama pengguna/NIM dan kata sandi wajib diisi.' });
+    res.status(400).json({
+      error:
+        expectedRole === 'mahasiswa'
+          ? 'Nama Lengkap dan password wajib diisi.'
+          : 'Username dan password wajib diisi.',
+    });
     return;
   }
 
-  const user = db
-    .prepare('SELECT user_id, username, password_hash, role, is_active FROM USERS WHERE lower(username) = lower(?)')
-    .get(usernameInput) as
-    | { user_id: number; username: string; password_hash: string; role: 'admin' | 'mahasiswa'; is_active: number }
-    | undefined;
+  type UserRow = {
+    user_id: number;
+    username: string;
+    password_hash: string;
+    role: 'admin' | 'mahasiswa';
+    is_active: number;
+    password_is_default: number;
+  };
+
+  let user: UserRow | undefined;
+
+  if (expectedRole === 'admin') {
+    user = db
+      .prepare(
+        "SELECT user_id, username, password_hash, role, is_active, password_is_default FROM USERS WHERE lower(username) = lower(?) AND role = 'admin'"
+      )
+      .get(usernameInput) as UserRow | undefined;
+  } else {
+    // Mahasiswa login: match by Nama Lengkap (preferred) or fallback to NIM/username
+    user = db
+      .prepare(`
+        SELECT u.user_id, u.username, u.password_hash, u.role, u.is_active, u.password_is_default
+        FROM USERS u
+        JOIN MAHASISWA m ON m.user_id = u.user_id
+        WHERE u.role = 'mahasiswa'
+          AND (lower(trim(m.nama)) = lower(?) OR lower(u.username) = lower(?))
+        LIMIT 1
+      `)
+      .get(usernameInput, usernameInput) as UserRow | undefined;
+
+    if (!user && !expectedRole) {
+      user = db
+        .prepare(
+          'SELECT user_id, username, password_hash, role, is_active, password_is_default FROM USERS WHERE lower(username) = lower(?)'
+        )
+        .get(usernameInput) as UserRow | undefined;
+    }
+  }
 
   if (!user || user.is_active !== 1) {
-    res.status(401).json({ error: 'Akun tidak ditemukan atau tidak aktif.' });
+    res.status(401).json({
+      error:
+        expectedRole === 'mahasiswa'
+          ? 'Nama mahasiswa tidak ditemukan. Pastikan ejaan Nama Lengkap sesuai daftar absen MPI 3A.'
+          : 'Akun sekretaris tidak ditemukan atau tidak aktif.',
+    });
     return;
   }
 
@@ -200,7 +257,7 @@ app.post('/api/auth/login', (req, res) => {
   if (user.role === 'admin' && envAdminIsSet()) {
     const envPass = (process.env.ADMIN_PASSCODE || '').trim();
     if (password !== envPass) {
-      res.status(401).json({ error: 'Kata sandi sekretaris salah.' });
+      res.status(401).json({ error: 'Password sekretaris salah.' });
       return;
     }
   } else {
@@ -208,13 +265,18 @@ app.post('/api/auth/login', (req, res) => {
       res.status(401).json({
         error:
           user.role === 'admin'
-            ? 'Akun sekretaris belum diaktifkan. Silakan buat kata sandi terlebih dahulu.'
-            : 'Akun mahasiswa belum diaktifkan. Silakan aktivasi akun terlebih dahulu.',
+            ? 'Akun sekretaris belum diaktifkan. Silakan buat password terlebih dahulu.'
+            : 'Akun mahasiswa belum memiliki password aktif. Hubungi Sekretaris Kelas.',
       });
       return;
     }
     if (!verifyPassword(password, user.password_hash)) {
-      res.status(401).json({ error: 'Nama pengguna atau kata sandi salah.' });
+      res.status(401).json({
+        error:
+          user.role === 'mahasiswa'
+            ? 'Password salah. Jika belum pernah diganti, gunakan NIM Anda sebagai password awal.'
+            : 'Username atau password sekretaris salah.',
+      });
       return;
     }
   }
@@ -232,6 +294,7 @@ app.post('/api/auth/login', (req, res) => {
     username: user.username,
     role: user.role,
     mahasiswa_id: mahasiswa ? mahasiswa.mahasiswa_id : null,
+    password_is_default: user.role === 'admin' && envAdminIsSet() ? 0 : user.password_is_default ?? 0,
   };
   const token = signAuthToken(authCtx);
   setSessionCookie(res, token);
@@ -276,13 +339,17 @@ app.post('/api/auth/mahasiswa-claim', (req, res) => {
     }
 
     const hashed = hashPassword(password);
-    db.prepare('UPDATE USERS SET password_hash = ? WHERE user_id = ?').run(hashed, existingMhs.user_id);
+    db.prepare('UPDATE USERS SET password_hash = ?, password_is_default = 0 WHERE user_id = ?').run(
+      hashed,
+      existingMhs.user_id
+    );
 
     const authCtx = {
       user_id: existingMhs.user_id,
       username: existingMhs.username,
       role: 'mahasiswa' as const,
       mahasiswa_id: existingMhs.mahasiswa_id,
+      password_is_default: 0,
     };
     const token = signAuthToken(authCtx);
     setSessionCookie(res, token);
@@ -313,7 +380,9 @@ app.post('/api/auth/mahasiswa-claim', (req, res) => {
 
   const hashed = hashPassword(password);
   const userRes = db
-    .prepare("INSERT INTO USERS (username, password_hash, role, is_active) VALUES (?, ?, 'mahasiswa', 1)")
+    .prepare(
+      "INSERT INTO USERS (username, password_hash, role, is_active, password_is_default) VALUES (?, ?, 'mahasiswa', 1, 0)"
+    )
     .run(nim, hashed);
   const userId = Number(userRes.lastInsertRowid);
 
@@ -327,6 +396,7 @@ app.post('/api/auth/mahasiswa-claim', (req, res) => {
     username: nim,
     role: 'mahasiswa' as const,
     mahasiswa_id: mahasiswaId,
+    password_is_default: 0,
   };
   const token = signAuthToken(authCtx);
   setSessionCookie(res, token);
@@ -342,7 +412,11 @@ app.post('/api/auth/mahasiswa-claim', (req, res) => {
   });
 });
 
-app.post('/api/auth/logout', (_req, res) => {
+app.post('/api/auth/logout', (req, res) => {
+  const tokens = extractTokensFromRequest(req);
+  for (const t of tokens) {
+    revokeAuthToken(t);
+  }
   clearSessionCookie(res);
   res.json({ ok: true });
 });
@@ -359,6 +433,57 @@ app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
   res.json({ user: auth, mahasiswa });
 });
 
+// Change password for logged-in Sekretaris (Admin) or Mahasiswa
+app.post('/api/auth/change-password', requireAuth, (req: AuthedRequest, res) => {
+  const auth = req.auth!;
+  const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+  if (!currentPassword) {
+    res.status(400).json({ error: 'Password saat ini wajib diisi.' });
+    return;
+  }
+  if (!newPassword.trim() || newPassword.length > 128) {
+    res.status(400).json({ error: 'Password baru tidak boleh kosong (maksimal 128 karakter).' });
+    return;
+  }
+
+  if (auth.role === 'admin' && envAdminIsSet()) {
+    res.status(409).json({
+      error: 'Password sekretaris dikunci oleh konfigurasi lingkungan server dan tidak bisa diubah dari aplikasi.',
+    });
+    return;
+  }
+
+  const userRow = db
+    .prepare('SELECT user_id, password_hash FROM USERS WHERE user_id = ? AND is_active = 1')
+    .get(auth.user_id) as { user_id: number; password_hash: string } | undefined;
+
+  if (!userRow) {
+    res.status(404).json({ error: 'Akun tidak ditemukan.' });
+    return;
+  }
+
+  if (!verifyPassword(currentPassword, userRow.password_hash)) {
+    res.status(401).json({ error: 'Password saat ini salah.' });
+    return;
+  }
+
+  const nextHash = hashPassword(newPassword);
+  db.prepare('UPDATE USERS SET password_hash = ?, password_is_default = 0 WHERE user_id = ?').run(
+    nextHash,
+    userRow.user_id
+  );
+
+  res.json({
+    ok: true,
+    user: {
+      ...auth,
+      password_is_default: 0,
+    },
+  });
+});
+
 // ================= MAHASISWA =================
 app.get('/api/mahasiswa', requireAuth, (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
@@ -368,7 +493,8 @@ app.get('/api/mahasiswa', requireAuth, (req, res) => {
     rows = db
       .prepare(`
         SELECT m.mahasiswa_id, m.nim, m.nama, m.kelas,
-               CASE WHEN u.password_hash IS NOT NULL AND u.password_hash != '' THEN 1 ELSE 0 END as has_password
+               CASE WHEN u.password_hash IS NOT NULL AND u.password_hash != '' THEN 1 ELSE 0 END as has_password,
+               u.password_is_default
         FROM MAHASISWA m
         JOIN USERS u ON u.user_id = m.user_id
         WHERE u.is_active = 1 AND (m.nama LIKE ? OR m.nim LIKE ? OR m.kelas LIKE ?)
@@ -379,7 +505,8 @@ app.get('/api/mahasiswa', requireAuth, (req, res) => {
     rows = db
       .prepare(`
         SELECT m.mahasiswa_id, m.nim, m.nama, m.kelas,
-               CASE WHEN u.password_hash IS NOT NULL AND u.password_hash != '' THEN 1 ELSE 0 END as has_password
+               CASE WHEN u.password_hash IS NOT NULL AND u.password_hash != '' THEN 1 ELSE 0 END as has_password,
+               u.password_is_default
         FROM MAHASISWA m
         JOIN USERS u ON u.user_id = m.user_id
         WHERE u.is_active = 1
@@ -407,18 +534,53 @@ app.post('/api/mahasiswa', requireAdmin, (req, res) => {
     return;
   }
 
-  const hashed = password.length >= 6 ? hashPassword(password) : '';
+  // Default password for newly created student is their NIM
+  const isDefaultPw = password.length === 0;
+  const hashed = isDefaultPw ? hashPassword(nim) : hashPassword(password);
   const uRes = db
-    .prepare("INSERT INTO USERS (username, password_hash, role, is_active) VALUES (?, ?, 'mahasiswa', 1)")
-    .run(nim, hashed);
+    .prepare(
+      "INSERT INTO USERS (username, password_hash, role, is_active, password_is_default) VALUES (?, ?, 'mahasiswa', 1, ?)"
+    )
+    .run(nim, hashed, isDefaultPw ? 1 : 0);
   const mRes = db
     .prepare('INSERT INTO MAHASISWA (user_id, nim, nama, kelas) VALUES (?, ?, ?, ?)')
     .run(Number(uRes.lastInsertRowid), nim, nama, kelas || 'MPI 3A');
 
   const created = db
-    .prepare('SELECT mahasiswa_id, nim, nama, kelas FROM MAHASISWA WHERE mahasiswa_id = ?')
+    .prepare(`
+      SELECT m.mahasiswa_id, m.nim, m.nama, m.kelas,
+             1 as has_password, u.password_is_default
+      FROM MAHASISWA m
+      JOIN USERS u ON u.user_id = m.user_id
+      WHERE m.mahasiswa_id = ?
+    `)
     .get(Number(mRes.lastInsertRowid));
   res.status(201).json(created);
+});
+
+// Reset forgotten student password back to their NIM (Admin/Sekretaris only)
+app.post('/api/mahasiswa/:id/reset-password', requireAdmin, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) {
+    res.status(400).json({ error: 'ID mahasiswa tidak valid.' });
+    return;
+  }
+  const mhs = db
+    .prepare('SELECT mahasiswa_id, user_id, nim, nama FROM MAHASISWA WHERE mahasiswa_id = ?')
+    .get(id) as { mahasiswa_id: number; user_id: number; nim: string; nama: string } | undefined;
+
+  if (!mhs) {
+    res.status(404).json({ error: 'Mahasiswa tidak ditemukan.' });
+    return;
+  }
+
+  const defaultHash = hashPassword(mhs.nim);
+  db.prepare('UPDATE USERS SET password_hash = ?, password_is_default = 1 WHERE user_id = ?').run(
+    defaultHash,
+    mhs.user_id
+  );
+
+  res.json({ ok: true, mahasiswa_id: mhs.mahasiswa_id, nama: mhs.nama, nim: mhs.nim });
 });
 
 app.delete('/api/mahasiswa/:id', requireAdmin, (req, res) => {
@@ -997,12 +1159,12 @@ app.get('/api/notifikasi', requireAuth, (req: AuthedRequest, res) => {
   if (auth.role === 'admin') {
     targetMahasiswaId = req.query.mahasiswa_id ? Number(req.query.mahasiswa_id) : null;
   } else if (req.query.mahasiswa_id && Number(req.query.mahasiswa_id) !== auth.mahasiswa_id) {
-    // Allow viewing notifications only if matching own account, or if admin
     targetMahasiswaId = auth.mahasiswa_id;
   }
 
   const baseQuery = `
     SELECT n.notifikasi_id, n.mahasiswa_id, n.jadwal_id, n.waktu_kirim, n.jenis_pengingat, n.status_kirim,
+           n.judul, n.pesan, n.ruang, n.anggota_ringkas, n.is_read_admin, n.is_demo,
            m.nama as nama_mahasiswa, m.nim,
            jp.materi, jp.tanggal, jp.waktu_mulai, jp.waktu_selesai, jp.status as status_presentasi,
            k.nama_kelompok, mk.nama_mata_kuliah, mk.kode_mata_kuliah
@@ -1013,16 +1175,81 @@ app.get('/api/notifikasi', requireAuth, (req: AuthedRequest, res) => {
     JOIN MATA_KULIAH mk ON mk.mata_kuliah_id = k.mata_kuliah_id
   `;
 
-  if (targetMahasiswaId && Number.isInteger(targetMahasiswaId)) {
+  const sortClause = `
+    ORDER BY
+      CASE n.status_kirim
+        WHEN 'Terkirim' THEN 1
+        WHEN 'Dibaca' THEN 2
+        WHEN 'Terjadwal' THEN 3
+        ELSE 4
+      END ASC,
+      n.waktu_kirim DESC,
+      n.notifikasi_id DESC
+  `;
+
+  if (auth.role === 'mahasiswa' || (targetMahasiswaId && Number.isInteger(targetMahasiswaId))) {
     const rows = db
-      .prepare(`${baseQuery} WHERE n.mahasiswa_id = ? ORDER BY n.waktu_kirim ASC`)
-      .all(targetMahasiswaId);
-    res.json(rows);
+      .prepare(`${baseQuery} WHERE n.mahasiswa_id = ? ${sortClause}`)
+      .all(targetMahasiswaId) as Array<Record<string, unknown>>;
+
+    const mapped = rows.map((r) => ({
+      ...r,
+      is_read: r.status_kirim === 'Dibaca',
+    }));
+    res.json(mapped);
     return;
   }
 
-  const rows = db.prepare(`${baseQuery} ORDER BY n.waktu_kirim ASC LIMIT 100`).all();
-  res.json(rows);
+  // Admin sees all class notifications, deduplicated per (jadwal_id, jenis_pengingat, is_demo)
+  const adminRows = db
+    .prepare(`
+      SELECT MIN(n.notifikasi_id) as notifikasi_id,
+             MIN(n.mahasiswa_id) as mahasiswa_id,
+             n.jadwal_id,
+             MAX(n.waktu_kirim) as waktu_kirim,
+             n.jenis_pengingat,
+             CASE
+               WHEN MAX(CASE WHEN n.status_kirim = 'Terkirim' THEN 1 ELSE 0 END) = 1 THEN
+                 CASE WHEN MIN(n.is_read_admin) = 1 THEN 'Dibaca' ELSE 'Terkirim' END
+               WHEN MAX(CASE WHEN n.status_kirim = 'Dibaca' THEN 1 ELSE 0 END) = 1 THEN
+                 CASE WHEN MIN(n.is_read_admin) = 1 THEN 'Dibaca' ELSE 'Terkirim' END
+               WHEN MAX(CASE WHEN n.status_kirim = 'Terjadwal' THEN 1 ELSE 0 END) = 1 THEN 'Terjadwal'
+               ELSE 'Dibatalkan'
+             END as status_kirim,
+             MAX(n.judul) as judul,
+             MAX(n.pesan) as pesan,
+             MAX(n.ruang) as ruang,
+             MAX(n.anggota_ringkas) as anggota_ringkas,
+             MIN(n.is_read_admin) as is_read_admin,
+             n.is_demo,
+             COUNT(DISTINCT n.mahasiswa_id) as jumlah_penerima,
+             MAX(n.anggota_ringkas) as nama_mahasiswa,
+             '' as nim,
+             jp.materi, jp.tanggal, jp.waktu_mulai, jp.waktu_selesai, jp.status as status_presentasi,
+             k.nama_kelompok, mk.nama_mata_kuliah, mk.kode_mata_kuliah
+      FROM NOTIFIKASI n
+      JOIN JADWAL_PRESENTASI jp ON jp.jadwal_id = n.jadwal_id
+      JOIN KELOMPOK k ON k.kelompok_id = jp.kelompok_id
+      JOIN MATA_KULIAH mk ON mk.mata_kuliah_id = k.mata_kuliah_id
+      GROUP BY n.jadwal_id, n.jenis_pengingat, n.is_demo
+      ORDER BY
+        CASE status_kirim
+          WHEN 'Terkirim' THEN 1
+          WHEN 'Dibaca' THEN 2
+          WHEN 'Terjadwal' THEN 3
+          ELSE 4
+        END ASC,
+        waktu_kirim DESC,
+        notifikasi_id DESC
+      LIMIT 100
+    `)
+    .all() as Array<Record<string, unknown>>;
+
+  const mapped = adminRows.map((r) => ({
+    ...r,
+    is_read: r.status_kirim === 'Dibaca' || r.is_read_admin === 1,
+  }));
+  res.json(mapped);
 });
 
 app.post('/api/notifikasi/pengaturan', requireAuth, (req: AuthedRequest, res) => {
@@ -1041,7 +1268,7 @@ app.post('/api/notifikasi/pengaturan', requireAuth, (req: AuthedRequest, res) =>
       typeof item.label === 'string' &&
       item.label.trim() &&
       typeof item.minutesBefore === 'number' &&
-      item.minutesBefore > 0 &&
+      item.minutesBefore >= 0 &&
       item.minutesBefore <= 60 * 24 * 14
     ) {
       cleanOffsets.push({ label: item.label.trim(), minutesBefore: Math.round(item.minutesBefore) });
@@ -1054,15 +1281,55 @@ app.post('/api/notifikasi/pengaturan', requireAuth, (req: AuthedRequest, res) =>
 
 app.post('/api/notifikasi/cek-jatuh-tempo', requireAuth, (req: AuthedRequest, res) => {
   const auth = req.auth!;
+  const nowIso = new Date().toISOString();
+
+  if (auth.role === 'admin') {
+    const due = db
+      .prepare(`
+        SELECT MIN(n.notifikasi_id) as notifikasi_id,
+               n.jadwal_id,
+               MAX(n.waktu_kirim) as waktu_kirim,
+               n.jenis_pengingat,
+               MAX(n.judul) as judul,
+               MAX(n.pesan) as pesan,
+               MAX(n.ruang) as ruang,
+               MAX(n.anggota_ringkas) as anggota_ringkas,
+               jp.materi, jp.tanggal, jp.waktu_mulai, jp.waktu_selesai,
+               k.nama_kelompok, mk.nama_mata_kuliah
+        FROM NOTIFIKASI n
+        JOIN JADWAL_PRESENTASI jp ON jp.jadwal_id = n.jadwal_id
+        JOIN KELOMPOK k ON k.kelompok_id = jp.kelompok_id
+        JOIN MATA_KULIAH mk ON mk.mata_kuliah_id = k.mata_kuliah_id
+        WHERE n.status_kirim = 'Terjadwal'
+          AND jp.status = 'Belum'
+          AND n.waktu_kirim <= ?
+        GROUP BY n.jadwal_id, n.jenis_pengingat, n.is_demo
+      `)
+      .all(nowIso) as Array<Record<string, unknown>>;
+
+    if (due.length > 0) {
+      db.prepare(`
+        UPDATE NOTIFIKASI
+        SET status_kirim = 'Terkirim', is_read_admin = 0
+        WHERE status_kirim = 'Terjadwal'
+          AND waktu_kirim <= ?
+          AND EXISTS (SELECT 1 FROM JADWAL_PRESENTASI jp WHERE jp.jadwal_id = NOTIFIKASI.jadwal_id AND jp.status = 'Belum')
+      `).run(nowIso);
+    }
+
+    res.json({ due });
+    return;
+  }
+
   if (!auth.mahasiswa_id) {
     res.json({ due: [] });
     return;
   }
 
-  const nowIso = new Date().toISOString();
   const due = db
     .prepare(`
       SELECT n.notifikasi_id, n.jadwal_id, n.waktu_kirim, n.jenis_pengingat,
+             n.judul, n.pesan, n.ruang, n.anggota_ringkas,
              jp.materi, jp.tanggal, jp.waktu_mulai, jp.waktu_selesai,
              k.nama_kelompok, mk.nama_mata_kuliah
       FROM NOTIFIKASI n
@@ -1074,18 +1341,7 @@ app.post('/api/notifikasi/cek-jatuh-tempo', requireAuth, (req: AuthedRequest, re
         AND jp.status = 'Belum'
         AND n.waktu_kirim <= ?
     `)
-    .all(auth.mahasiswa_id, nowIso) as Array<{
-    notifikasi_id: number;
-    jadwal_id: number;
-    waktu_kirim: string;
-    jenis_pengingat: string;
-    materi: string;
-    tanggal: string;
-    waktu_mulai: string;
-    waktu_selesai: string;
-    nama_kelompok: string;
-    nama_mata_kuliah: string;
-  }>;
+    .all(auth.mahasiswa_id, nowIso) as Array<{ notifikasi_id: number } & Record<string, unknown>>;
 
   if (due.length > 0) {
     const upd = db.prepare("UPDATE NOTIFIKASI SET status_kirim = 'Terkirim' WHERE notifikasi_id = ?");
@@ -1097,6 +1353,27 @@ app.post('/api/notifikasi/cek-jatuh-tempo', requireAuth, (req: AuthedRequest, re
   res.json({ due });
 });
 
+app.post('/api/notifikasi/tandai-semua-dibaca', requireAuth, (req: AuthedRequest, res) => {
+  const auth = req.auth!;
+  if (auth.role === 'admin') {
+    const info = db
+      .prepare("UPDATE NOTIFIKASI SET is_read_admin = 1 WHERE status_kirim IN ('Terkirim', 'Dibaca')")
+      .run();
+    res.json({ ok: true, updated: info.changes });
+    return;
+  }
+
+  if (!auth.mahasiswa_id) {
+    res.json({ ok: true, updated: 0 });
+    return;
+  }
+
+  const info = db
+    .prepare("UPDATE NOTIFIKASI SET status_kirim = 'Dibaca' WHERE mahasiswa_id = ? AND status_kirim = 'Terkirim'")
+    .run(auth.mahasiswa_id);
+  res.json({ ok: true, updated: info.changes });
+});
+
 app.patch('/api/notifikasi/:id/status', requireAuth, (req: AuthedRequest, res) => {
   const notifId = Number(req.params.id);
   const status = req.body?.status_kirim;
@@ -1105,15 +1382,26 @@ app.patch('/api/notifikasi/:id/status', requireAuth, (req: AuthedRequest, res) =
     return;
   }
 
-  const row = db.prepare('SELECT mahasiswa_id FROM NOTIFIKASI WHERE notifikasi_id = ?').get(notifId) as
-    | { mahasiswa_id: number }
+  const row = db
+    .prepare('SELECT mahasiswa_id, jadwal_id, jenis_pengingat, is_demo FROM NOTIFIKASI WHERE notifikasi_id = ?')
+    .get(notifId) as
+    | { mahasiswa_id: number; jadwal_id: number; jenis_pengingat: string; is_demo: number }
     | undefined;
   if (!row) {
     res.status(404).json({ error: 'Notifikasi tidak ditemukan.' });
     return;
   }
 
-  if (req.auth!.role === 'mahasiswa' && row.mahasiswa_id !== req.auth!.mahasiswa_id) {
+  if (req.auth!.role === 'admin') {
+    const readFlag = status === 'Dibaca' ? 1 : 0;
+    db.prepare(
+      'UPDATE NOTIFIKASI SET is_read_admin = ? WHERE jadwal_id = ? AND jenis_pengingat = ? AND is_demo = ?'
+    ).run(readFlag, row.jadwal_id, row.jenis_pengingat, row.is_demo);
+    res.json({ ok: true });
+    return;
+  }
+
+  if (row.mahasiswa_id !== req.auth!.mahasiswa_id) {
     res.status(403).json({ error: 'Akses ditolak.' });
     return;
   }
